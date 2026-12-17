@@ -1,0 +1,1553 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Putt Flash — Bird Golf</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Inter:wght@500;600;700&display=swap" rel="stylesheet">
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100vw;
+      height: 100dvh;
+      overflow: hidden;
+      background: #0b1120;
+      font-family: 'Fredoka', 'Inter', sans-serif;
+      touch-action: none;
+      overscroll-behavior: none;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    #game-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: crosshair;
+      touch-action: none;
+    }
+    .glass {
+      background: rgba(15, 23, 42, 0.78);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+    }
+    .btn-pop {
+      transition: transform 0.12s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.15s ease;
+    }
+    .btn-pop:hover:not(:disabled) { filter: brightness(1.1); }
+    .btn-pop:active:not(:disabled) { transform: scale(0.92); }
+    .modal-scroll {
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      touch-action: pan-y;
+    }
+    .modal-scroll::-webkit-scrollbar { width: 6px; }
+    .modal-scroll::-webkit-scrollbar-thumb {
+      background: rgba(255,255,255,0.28);
+      border-radius: 999px;
+    }
+  </style>
+</head>
+<body class="relative w-screen h-[100dvh] overflow-hidden text-white">
+
+  <!-- Main Game Canvas -->
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Top HUD -->
+  <header class="pointer-events-none fixed top-0 left-0 right-0 z-20 flex flex-wrap items-center justify-between gap-2 px-3 pt-3 sm:px-5 sm:pt-4" style="padding-top: max(env(safe-area-inset-top, 12px), 12px);">
+    <!-- Hole & Theme + Strokes -->
+    <div class="pointer-events-auto flex flex-wrap items-center gap-2">
+      <div class="glass flex items-center gap-2.5 rounded-2xl px-3.5 py-2 shadow-xl">
+        <div id="hud-theme-dot" class="h-3.5 w-3.5 rounded-full bg-emerald-400 shadow"></div>
+        <div class="leading-tight">
+          <div class="flex items-center gap-2">
+            <span id="hud-hole" class="text-sm sm:text-base font-bold tracking-wide">HOLE 1/100</span>
+            <span id="hud-par" class="rounded-md bg-amber-400/20 px-1.5 py-0.5 text-[11px] font-bold text-amber-300">PAR 3</span>
+          </div>
+          <div id="hud-theme" class="text-[11px] text-slate-300 font-medium">Meadow</div>
+        </div>
+      </div>
+
+      <div class="glass flex items-center gap-3 rounded-2xl px-3.5 py-1.5 shadow-xl">
+        <div class="text-center leading-tight">
+          <div class="text-[10px] uppercase tracking-wider text-slate-300 font-semibold">Strokes</div>
+          <div id="hud-strokes" class="text-base sm:text-lg font-bold text-amber-300">0</div>
+        </div>
+        <div class="h-6 w-px bg-white/15"></div>
+        <div class="text-center leading-tight">
+          <div class="text-[10px] uppercase tracking-wider text-slate-300 font-semibold">Best</div>
+          <div id="hud-best" class="text-base sm:text-lg font-bold text-emerald-300">—</div>
+        </div>
+        <div class="h-6 w-px bg-white/15"></div>
+        <div class="text-center leading-tight">
+          <div class="text-[10px] uppercase tracking-wider text-slate-300 font-semibold">Power</div>
+          <div id="hud-power-state" class="text-xs sm:text-sm font-bold text-sky-300">READY</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bird Selector, Superpower Listing & Utility Buttons -->
+    <div class="pointer-events-auto flex flex-wrap items-center gap-1.5 sm:gap-2">
+      <!-- Flock Selector Button -->
+      <button id="btn-flock" class="btn-pop glass flex items-center gap-2 rounded-2xl px-3 py-1.5 shadow-xl">
+        <span id="hud-bird-emoji" class="text-xl sm:text-2xl">🐦</span>
+        <div class="text-left leading-tight">
+          <div id="hud-bird-name" class="text-xs sm:text-sm font-bold text-white">Robin</div>
+          <div class="text-[10px] font-semibold text-amber-300">Flock</div>
+        </div>
+      </button>
+
+      <!-- Power Badge (clickable fallback) -->
+      <button id="btn-power" class="btn-pop glass flex items-center gap-2 rounded-2xl px-3 py-1.5 shadow-xl border-sky-400/40">
+        <span id="hud-power-icon" class="text-lg sm:text-xl">⚡</span>
+        <div class="text-left leading-tight">
+          <div id="hud-power-name" class="text-xs sm:text-sm font-bold text-white">Cyclops Laser</div>
+          <div id="hud-power-sub" class="text-[10px] font-semibold text-sky-300">Tap screen mid-flight</div>
+        </div>
+      </button>
+
+      <button id="btn-scorecard" class="btn-pop glass flex h-10 items-center gap-1.5 rounded-xl px-3 text-xs sm:text-sm font-bold shadow-lg">
+        <span>📋</span><span class="hidden sm:inline">Card</span>
+      </button>
+      <button id="btn-mute" title="Toggle Sound" class="btn-pop glass flex h-10 w-10 items-center justify-center rounded-xl text-base shadow-lg">🔊</button>
+      <button id="btn-restart" title="Restart Hole (R)" class="btn-pop glass flex h-10 w-10 items-center justify-center rounded-xl text-base shadow-lg">↺</button>
+    </div>
+  </header>
+
+  <!-- Toast Banner -->
+  <div id="toast" class="pointer-events-none fixed top-24 left-1/2 z-30 -translate-x-1/2 -translate-y-2 rounded-full bg-slate-950/90 px-4 py-1.5 text-sm font-bold text-amber-300 opacity-0 shadow-2xl ring-1 ring-white/20 transition-all duration-200 whitespace-nowrap"></div>
+
+  <!-- Start Modal -->
+  <div id="modal-start" class="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4">
+    <div class="glass w-full max-w-md rounded-3xl p-6 text-center shadow-2xl">
+      <div class="text-5xl mb-2">🐦⛳</div>
+      <h1 class="text-3xl font-bold tracking-tight text-white">Putt Flash</h1>
+      <p class="mt-2 text-sm text-slate-300">100 procedural holes • 5 themes • 9 unlocked birds with unique superpowers.</p>
+      <div class="mt-4 grid grid-cols-3 gap-2 text-xs text-slate-200">
+        <div class="rounded-xl bg-white/10 p-2">
+          <div class="text-lg">🎯</div>
+          <div class="font-bold">Drag to Aim</div>
+        </div>
+        <div class="rounded-xl bg-white/10 p-2">
+          <div class="text-lg">⚡</div>
+          <div class="font-bold">Tap in Flight</div>
+        </div>
+        <div class="rounded-xl bg-white/10 p-2">
+          <div class="text-lg">🏆</div>
+          <div class="font-bold">100 Holes</div>
+        </div>
+      </div>
+      <button id="btn-start-play" class="btn-pop mt-5 w-full rounded-2xl bg-gradient-to-r from-amber-400 to-orange-500 py-3.5 text-lg font-bold text-slate-950 shadow-lg">
+        Play Hole 1
+      </button>
+    </div>
+  </div>
+
+  <!-- Bird Flock Modal -->
+  <div id="modal-flock" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/75 backdrop-blur-sm p-4">
+    <div class="glass flex max-h-[82dvh] w-full max-w-lg flex-col rounded-3xl shadow-2xl overflow-hidden">
+      <div class="flex items-center justify-between border-b border-white/10 px-5 py-4">
+        <div>
+          <h2 class="text-lg font-bold text-white">Bird Flock</h2>
+          <p class="text-xs text-slate-300">All 9 birds unlocked from the start!</p>
+        </div>
+        <button id="btn-close-flock" class="btn-pop flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-lg font-bold">✕</button>
+      </div>
+      <div id="flock-grid" class="modal-scroll grid grid-cols-2 sm:grid-cols-3 gap-2.5 p-4"></div>
+    </div>
+  </div>
+
+  <!-- Scorecard Modal -->
+  <div id="modal-scorecard" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/75 backdrop-blur-sm p-4">
+    <div class="glass flex max-h-[84dvh] w-full max-w-lg flex-col rounded-3xl shadow-2xl overflow-hidden">
+      <div class="flex items-center justify-between border-b border-white/10 px-5 py-4">
+        <div>
+          <h2 class="text-lg font-bold text-white">Scorecard</h2>
+          <p id="scorecard-summary" class="text-xs text-slate-300">Completed: 0 / 100</p>
+        </div>
+        <button id="btn-close-scorecard" class="btn-pop flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-lg font-bold">✕</button>
+      </div>
+      <div class="flex items-center justify-between gap-2 border-b border-white/10 px-5 py-2.5">
+        <div class="flex gap-2">
+          <button id="btn-prev-hole" class="btn-pop rounded-xl bg-white/10 px-3 py-1.5 text-xs font-bold">◀ Prev</button>
+          <button id="btn-next-hole" class="btn-pop rounded-xl bg-white/10 px-3 py-1.5 text-xs font-bold">Next ▶</button>
+        </div>
+        <button id="btn-reset-save" class="btn-pop rounded-xl bg-rose-500/20 px-3 py-1.5 text-xs font-bold text-rose-300">Clear Scores</button>
+      </div>
+      <div id="scorecard-grid" class="modal-scroll grid grid-cols-5 sm:grid-cols-10 gap-2 p-4"></div>
+    </div>
+  </div>
+
+  <!-- Hole Complete Modal -->
+  <div id="modal-complete" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/75 backdrop-blur-sm p-4">
+    <div class="glass w-full max-w-sm rounded-3xl p-6 text-center shadow-2xl">
+      <div class="text-4xl mb-1">🎉</div>
+      <h2 id="complete-title" class="text-3xl font-bold text-amber-300">Birdie!</h2>
+      <p id="complete-sub" class="mt-1 text-sm text-slate-300">Hole 1 completed in 2 strokes</p>
+      <div class="mt-5 flex gap-3">
+        <button id="btn-complete-replay" class="btn-pop flex-1 rounded-2xl bg-white/15 py-3 text-sm font-bold text-white">Replay</button>
+        <button id="btn-complete-next" class="btn-pop flex-1 rounded-2xl bg-gradient-to-r from-emerald-400 to-teal-500 py-3 text-sm font-bold text-slate-950">Next Hole ▶</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // ============================================================
+      // 1. SAFE CANVAS & DOM HELPERS
+      // ============================================================
+      const canvas = document.getElementById('game-canvas');
+      const ctx = canvas.getContext('2d');
+
+      function drawRoundedRect(c, x, y, w, h, r) {
+        const radius = Math.min(r, w / 2, h / 2);
+        c.beginPath();
+        c.moveTo(x + radius, y);
+        c.arcTo(x + w, y, x + w, y + h, radius);
+        c.arcTo(x + w, y + h, x, y + h, radius);
+        c.arcTo(x, y + h, x, y, radius);
+        c.arcTo(x, y, x + w, y, radius);
+        c.closePath();
+      }
+
+      // ============================================================
+      // 2. DATA: THEMES & 9 UNLOCKED BIRDS
+      // ============================================================
+      const THEMES = [
+        {
+          name: 'Meadow', dot: '#34d399',
+          bg: '#0f2d1e', fairway: '#2e8b57', stripe: '#38a169', rough: '#1b5e3a',
+          wall: '#64748b', wallTop: '#94a3b8',
+          sand: '#f3d89b', sandEdge: '#c89d54',
+          water: '#1d4ed8', waterLight: '#38bdf8'
+        },
+        {
+          name: 'Desert', dot: '#fbbf24',
+          bg: '#452c13', fairway: '#d99b43', stripe: '#e5aa52', rough: '#9a5b1e',
+          wall: '#92400e', wallTop: '#b45309',
+          sand: '#fde68a', sandEdge: '#d97706',
+          water: '#0369a1', waterLight: '#22d3ee'
+        },
+        {
+          name: 'Arctic', dot: '#38bdf8',
+          bg: '#0c233b', fairway: '#cce7f5', stripe: '#e0f2fe', rough: '#60a5fa',
+          wall: '#475569', wallTop: '#94a3b8',
+          sand: '#dbeafe', sandEdge: '#93c5fd',
+          water: '#1e3a8a', waterLight: '#60a5fa'
+        },
+        {
+          name: 'Volcano', dot: '#f97316',
+          bg: '#230b0b', fairway: '#3f3f46', stripe: '#52525b', rough: '#18181b',
+          wall: '#7c2d12', wallTop: '#c2410c',
+          sand: '#a8a29e', sandEdge: '#57534e',
+          water: '#b91c1c', waterLight: '#fb923c'
+        },
+        {
+          name: 'Sky', dot: '#c084fc',
+          bg: '#1e1b4b', fairway: '#4f46e5', stripe: '#6366f1', rough: '#312e81',
+          wall: '#a855f7', wallTop: '#d8b4fe',
+          sand: '#fef08a', sandEdge: '#facc15',
+          water: '#0284c7', waterLight: '#7dd3fc'
+        }
+      ];
+
+      const BIRDS = [
+        { id: 'robin', name: 'Robin', emoji: '🐦', color: '#ef4444', belly: '#fde68a', icon: '⚡', power: 'Cyclops Laser', desc: 'Fires a laser toward the hole, destroying obstacles in between.' },
+        { id: 'penguin', name: 'Penguin', emoji: '🐧', color: '#0f172a', belly: '#f8fafc', icon: '❄️', power: 'Ice Bed', desc: 'Lays down an ice bed to glide across water & sand.' },
+        { id: 'duck', name: 'Duck', emoji: '🦆', color: '#facc15', belly: '#fef9c3', icon: '🌊', power: 'Water Skim', desc: 'Travels across water without dying or slowing down.' },
+        { id: 'phoenix', name: 'Phoenix', emoji: '🔥', color: '#f97316', belly: '#fde047', icon: '💥', power: 'Radial Nova', desc: 'Explodes all obstacles around you within a large radius.' },
+        { id: 'yellow', name: 'Yellow Bird', emoji: '🐤', color: '#eab308', belly: '#fef08a', icon: '💨', power: 'Sonic Dash', desc: 'Blazing speed boost straight along your path.' },
+        { id: 'owl', name: 'Owl', emoji: '🦉', color: '#78350f', belly: '#d6d3d1', icon: '🛑', power: 'Air Brake', desc: 'Stops on a dime right where you want.' },
+        { id: 'magnet', name: 'Magnet Bird', emoji: '🦅', color: '#6366f1', belly: '#e0e7ff', icon: '🧲', power: 'Magnet Pull', desc: 'Gently curves your bird toward the hole.' },
+        { id: 'ghost', name: 'Phase Bird', emoji: '🕊️', color: '#a855f7', belly: '#f3e8ff', icon: '✨', power: 'Phase Blink', desc: 'Teleports forward right through obstacles.' },
+        { id: 'goose', name: 'Goose', emoji: '🦢', color: '#e2e8f0', belly: '#ffffff', icon: '📣', power: 'Honk Shockwave', desc: 'Blasts nearby obstacles away & boosts speed.' }
+      ];
+
+      // ============================================================
+      // 3. STATE & PERSISTENCE
+      // ============================================================
+      const SAVE_KEY = 'putt_flash_save_v2';
+      let saveData = { scores: {}, selectedBird: 'robin' };
+      try {
+        const raw = localStorage.getItem(SAVE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object') {
+            saveData.scores = parsed.scores || {};
+            saveData.selectedBird = parsed.selectedBird || 'robin';
+          }
+        }
+      } catch (e) {}
+
+      function persist() {
+        try {
+          localStorage.setItem(SAVE_KEY, JSON.stringify(saveData));
+        } catch (e) {}
+      }
+
+      let vw = 800, vh = 600, dpr = 1;
+      let currentHole = 1;
+      let level = null;
+      let strokes = 0;
+      let gameState = 'start'; // 'start' | 'aiming' | 'moving' | 'complete'
+      let powerUsed = false;
+      let animTime = 0;
+      let shakeTime = 0;
+      let shakeMag = 0;
+      let muted = false;
+
+      let ball = {
+        x: 100, y: 100, vx: 0, vy: 0, r: 13,
+        lastSafeX: 100, lastSafeY: 100,
+        iceFrames: 0, magnetFrames: 0, phaseFlash: 0
+      };
+
+      let drag = { active: false, pointerId: null, startX: 0, startY: 0, curX: 0, curY: 0 };
+      let particles = [];
+      let beams = [];
+      let rings = [];
+      let iceTrail = [];
+      let waterWakes = [];
+      let sandPatternCache = {};
+      let toastTimer = null;
+
+      function getBird() {
+        return BIRDS.find(b => b.id === saveData.selectedBird) || BIRDS[0];
+      }
+
+      // ============================================================
+      // 4. WEB AUDIO (SAFE TRY/CATCH)
+      // ============================================================
+      let audioCtx = null;
+      function getAudio() {
+        if (muted) return null;
+        try {
+          if (!audioCtx) {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (AC) audioCtx = new AC();
+          }
+          if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+          return audioCtx;
+        } catch (e) {
+          return null;
+        }
+      }
+
+      function playSound(type) {
+        const ac = getAudio();
+        if (!ac) return;
+        try {
+          const now = ac.currentTime;
+          const osc = ac.createOscillator();
+          const gain = ac.createGain();
+          osc.connect(gain);
+          gain.connect(ac.destination);
+
+          if (type === 'putt') {
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(220, now);
+            osc.frequency.exponentialRampToValueAtTime(80, now + 0.08);
+            gain.gain.setValueAtTime(0.22, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+            osc.start(now); osc.stop(now + 0.09);
+          } else if (type === 'bounce') {
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(320, now);
+            osc.frequency.exponentialRampToValueAtTime(160, now + 0.06);
+            gain.gain.setValueAtTime(0.14, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+            osc.start(now); osc.stop(now + 0.07);
+          } else if (type === 'splash') {
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(180, now);
+            osc.frequency.exponentialRampToValueAtTime(60, now + 0.25);
+            gain.gain.setValueAtTime(0.12, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+            osc.start(now); osc.stop(now + 0.26);
+          } else if (type === 'power') {
+            osc.type = 'square';
+            osc.frequency.setValueAtTime(340, now);
+            osc.frequency.exponentialRampToValueAtTime(880, now + 0.16);
+            gain.gain.setValueAtTime(0.12, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+            osc.start(now); osc.stop(now + 0.18);
+          } else if (type === 'sink') {
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(523.25, now);
+            osc.frequency.setValueAtTime(659.25, now + 0.09);
+            osc.frequency.setValueAtTime(783.99, now + 0.18);
+            gain.gain.setValueAtTime(0.2, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
+            osc.start(now); osc.stop(now + 0.43);
+          }
+        } catch (e) {}
+      }
+
+      // ============================================================
+      // 5. SEEDED PRNG & ORGANIC TEXTURE HELPERS
+      // ============================================================
+      function mulberry32(a) {
+        return function () {
+          let t = a += 0x6D2B79F5;
+          t = Math.imul(t ^ (t >>> 15), t | 1);
+          t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+
+      function getSandPattern(themeName, baseColor, edgeColor) {
+        if (sandPatternCache[themeName]) return sandPatternCache[themeName];
+        try {
+          const size = 96;
+          const off = document.createElement('canvas');
+          off.width = size;
+          off.height = size;
+          const octx = off.getContext('2d');
+          const rng = mulberry32(themeName.length * 4099 + 77);
+
+          octx.fillStyle = baseColor;
+          octx.fillRect(0, 0, size, size);
+
+          octx.lineWidth = 1.6;
+          for (let y = -12; y < size + 24; y += 9) {
+            octx.strokeStyle = 'rgba(255, 255, 255, 0.24)';
+            octx.beginPath();
+            octx.moveTo(-4, y);
+            octx.bezierCurveTo(size * 0.33, y - 4, size * 0.66, y + 4, size + 4, y);
+            octx.stroke();
+
+            octx.strokeStyle = 'rgba(120, 72, 18, 0.14)';
+            octx.beginPath();
+            octx.moveTo(-4, y + 2);
+            octx.bezierCurveTo(size * 0.33, y - 2, size * 0.66, y + 6, size + 4, y + 2);
+            octx.stroke();
+          }
+
+          for (let i = 0; i < 360; i++) {
+            const sx = rng() * size;
+            const sy = rng() * size;
+            const sr = 0.6 + rng() * 1.1;
+            octx.fillStyle = rng() > 0.45 ? 'rgba(110, 65, 15, 0.18)' : 'rgba(255, 255, 255, 0.32)';
+            octx.beginPath();
+            octx.arc(sx, sy, sr, 0, Math.PI * 2);
+            octx.fill();
+          }
+
+          for (let i = 0; i < 12; i++) {
+            const px = rng() * size;
+            const py = rng() * size;
+            const pr = 1.2 + rng() * 1.6;
+            octx.fillStyle = i % 2 === 0 ? edgeColor : 'rgba(120, 82, 38, 0.35)';
+            octx.beginPath();
+            octx.ellipse(px, py, pr, pr * 0.72, rng() * Math.PI, 0, Math.PI * 2);
+            octx.fill();
+          }
+
+          sandPatternCache[themeName] = ctx.createPattern(off, 'repeat');
+          return sandPatternCache[themeName];
+        } catch (e) {
+          return null;
+        }
+      }
+
+      function buildOrganicBlob(x, y, w, h, seed, lobes, wobble) {
+        const rng = mulberry32(seed);
+        const cx = x + w / 2;
+        const cy = y + h / 2;
+        const rx = w / 2;
+        const ry = h / 2;
+        const pts = [];
+        for (let i = 0; i < lobes; i++) {
+          const ang = (i / lobes) * Math.PI * 2;
+          const rMod = 1 + (rng() - 0.5) * wobble * 2;
+          pts.push({
+            x: cx + Math.cos(ang) * rx * rMod,
+            y: cy + Math.sin(ang) * ry * rMod
+          });
+        }
+        return { cx, cy, pts };
+      }
+
+      function traceSmoothClosedPath(c, pts) {
+        const n = pts.length;
+        if (n < 3) return;
+        const mid0x = (pts[n - 1].x + pts[0].x) / 2;
+        const mid0y = (pts[n - 1].y + pts[0].y) / 2;
+        c.beginPath();
+        c.moveTo(mid0x, mid0y);
+        for (let i = 0; i < n; i++) {
+          const curr = pts[i];
+          const next = pts[(i + 1) % n];
+          const midx = (curr.x + next.x) / 2;
+          const midy = (curr.y + next.y) / 2;
+          c.quadraticCurveTo(curr.x, curr.y, midx, midy);
+        }
+        c.closePath();
+      }
+
+      // ============================================================
+      // 6. COLLISION & LEVEL GENERATION (100 PROCEDURAL HOLES)
+      // ============================================================
+      function rectContains(r, px, py) {
+        return px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h;
+      }
+
+      function rectCircleCollide(r, cx, cy, cr) {
+        const closestX = Math.max(r.x, Math.min(cx, r.x + r.w));
+        const closestY = Math.max(r.y, Math.min(cy, r.y + r.h));
+        const dx = cx - closestX;
+        const dy = cy - closestY;
+        return dx * dx + dy * dy < cr * cr;
+      }
+
+      function segmentRectHit(x1, y1, x2, y2, r) {
+        const steps = 28;
+        for (let i = 0; i <= steps; i++) {
+          const t = i / steps;
+          const px = x1 + (x2 - x1) * t;
+          const py = y1 + (y2 - y1) * t;
+          if (px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h) return true;
+        }
+        return false;
+      }
+
+      function computeField() {
+        const padX = Math.max(14, Math.min(34, vw * 0.035));
+        const topPad = vw < 768 ? Math.max(122, vh * 0.19) : Math.max(78, Math.min(92, vh * 0.14));
+        const botPad = Math.max(14, Math.min(28, vh * 0.035));
+        return {
+          x: padX,
+          y: topPad,
+          w: Math.max(240, vw - padX * 2),
+          h: Math.max(220, vh - topPad - botPad)
+        };
+      }
+
+      function loadHole(holeNum) {
+        currentHole = ((holeNum - 1 + 100) % 100) + 1;
+        const rand = mulberry32(currentHole * 9973 + 17);
+        const themeIdx = Math.floor((currentHole - 1) / 20) % THEMES.length;
+        const theme = THEMES[themeIdx];
+        const field = computeField();
+        const diff = (currentHole - 1) / 99;
+
+        const tee = {
+          x: field.x + field.w * (0.11 + rand() * 0.06),
+          y: field.y + field.h * (0.25 + rand() * 0.5)
+        };
+        const cup = {
+          x: field.x + field.w * (0.83 + rand() * 0.07),
+          y: field.y + field.h * (0.22 + rand() * 0.56),
+          r: 17
+        };
+
+        function farFromEndpoints(x, y, w, h) {
+          const cx = x + w / 2, cy = y + h / 2;
+          const minR = Math.max(w, h) * 0.55 + 38;
+          return Math.hypot(cx - tee.x, cy - tee.y) > minR && Math.hypot(cx - cup.x, cy - cup.y) > minR;
+        }
+
+        // Sand bunkers
+        const sands = [];
+        const sandCount = 1 + Math.floor(rand() * 2) + (diff > 0.5 ? 1 : 0);
+        for (let i = 0; i < sandCount; i++) {
+          const w = field.w * (0.1 + rand() * 0.12);
+          const h = field.h * (0.12 + rand() * 0.16);
+          const x = field.x + field.w * (0.18 + rand() * 0.52);
+          const y = field.y + field.h * (0.14 + rand() * 0.56);
+          if (farFromEndpoints(x, y, w, h)) {
+            const blob = buildOrganicBlob(x, y, w, h, currentHole * 619 + i * 197, 10, 0.2);
+            sands.push({ x, y, w, h, blob });
+          }
+        }
+
+        // Water hazards
+        const waters = [];
+        const waterCount = currentHole === 1 ? 1 : Math.floor(rand() * 2) + (diff > 0.3 ? 1 : 0);
+        for (let i = 0; i < waterCount; i++) {
+          const w = field.w * (0.11 + rand() * 0.13);
+          const h = field.h * (0.14 + rand() * 0.18);
+          const x = field.x + field.w * (0.2 + rand() * 0.5);
+          const y = field.y + field.h * (0.14 + rand() * 0.54);
+          if (farFromEndpoints(x, y, w, h)) {
+            const blob = buildOrganicBlob(x, y, w, h, currentHole * 977 + i * 313, 12, 0.22);
+            const pebbles = [];
+            for (let p = 0; p < 12; p++) {
+              const ang = (p / 12) * Math.PI * 2 + (rand() - 0.5) * 0.35;
+              const pPt = blob.pts[p % blob.pts.length];
+              pebbles.push({
+                x: pPt.x + Math.cos(ang) * (3 + rand() * 4),
+                y: pPt.y + Math.sin(ang) * (3 + rand() * 4),
+                r: 2 + rand() * 2.5,
+                shade: rand() > 0.5 ? '#64748b' : '#475569'
+              });
+            }
+            const glints = [];
+            for (let g = 0; g < 6; g++) {
+              glints.push({
+                x: blob.cx + (rand() - 0.5) * w * 0.55,
+                y: blob.cy + (rand() - 0.5) * h * 0.55,
+                phase: rand() * Math.PI * 2,
+                speed: 0.04 + rand() * 0.05
+              });
+            }
+            waters.push({ x, y, w, h, blob, pebbles, glints });
+          }
+        }
+
+        // Obstacles (Walls)
+        const walls = [];
+        const wallCount = 2 + Math.floor(diff * 4) + Math.floor(rand() * 2);
+        for (let i = 0; i < wallCount; i++) {
+          const vertical = rand() > 0.4;
+          const w = vertical ? Math.max(16, field.w * 0.028) : field.w * (0.1 + rand() * 0.14);
+          const h = vertical ? field.h * (0.14 + rand() * 0.22) : Math.max(16, field.h * 0.042);
+          const x = field.x + field.w * (0.24 + rand() * 0.5);
+          const y = field.y + field.h * (0.1 + rand() * 0.65);
+          if (farFromEndpoints(x, y, w, h)) {
+            walls.push({ x, y, w, h, broken: false });
+          }
+        }
+
+        const par = Math.min(6, 2 + Math.floor(diff * 2) + (walls.length >= 4 ? 1 : 0) + (waters.length >= 2 ? 1 : 0));
+
+        level = { num: currentHole, theme, field, tee, cup, sands, waters, walls, par };
+
+        ball.x = tee.x;
+        ball.y = tee.y;
+        ball.vx = 0;
+        ball.vy = 0;
+        ball.lastSafeX = tee.x;
+        ball.lastSafeY = tee.y;
+        ball.iceFrames = 0;
+        ball.magnetFrames = 0;
+        ball.phaseFlash = 0;
+        strokes = 0;
+        powerUsed = false;
+        particles = [];
+        beams = [];
+        rings = [];
+        iceTrail = [];
+        waterWakes = [];
+        if (gameState !== 'start') gameState = 'aiming';
+        updateHUD();
+      }
+
+      function resize() {
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        vw = window.innerWidth;
+        vh = window.innerHeight;
+        canvas.width = Math.max(1, Math.floor(vw * dpr));
+        canvas.height = Math.max(1, Math.floor(vh * dpr));
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        if (level) loadHole(currentHole);
+      }
+      window.addEventListener('resize', resize);
+
+      // ============================================================
+      // 7. HUD, TOAST & EFFECTS
+      // ============================================================
+      function showToast(msg) {
+        const el = document.getElementById('toast');
+        if (!el) return;
+        el.textContent = msg;
+        el.classList.remove('opacity-0', '-translate-y-2');
+        el.classList.add('opacity-100', 'translate-y-0');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          el.classList.add('opacity-0', '-translate-y-2');
+          el.classList.remove('opacity-100', 'translate-y-0');
+        }, 1700);
+      }
+
+      function updateHUD() {
+        if (!level) return;
+        const b = getBird();
+        document.getElementById('hud-hole').textContent = `HOLE ${currentHole}/100`;
+        document.getElementById('hud-par').textContent = `PAR ${level.par}`;
+        document.getElementById('hud-theme').textContent = level.theme.name;
+        document.getElementById('hud-theme-dot').style.background = level.theme.dot;
+        document.getElementById('hud-strokes').textContent = String(strokes);
+        document.getElementById('hud-best').textContent = saveData.scores[currentHole] != null ? String(saveData.scores[currentHole]) : '—';
+        document.getElementById('hud-bird-emoji').textContent = b.emoji;
+        document.getElementById('hud-bird-name').textContent = b.name;
+        document.getElementById('hud-power-icon').textContent = b.icon;
+        document.getElementById('hud-power-name').textContent = b.power;
+
+        const pState = document.getElementById('hud-power-state');
+        const pSub = document.getElementById('hud-power-sub');
+        if (gameState === 'moving' && !powerUsed) {
+          pState.textContent = 'TAP!';
+          pState.className = 'text-xs sm:text-sm font-bold text-amber-300 animate-pulse';
+          pSub.textContent = 'TAP SCREEN NOW!';
+        } else if (powerUsed) {
+          pState.textContent = 'USED';
+          pState.className = 'text-xs sm:text-sm font-bold text-slate-400';
+          pSub.textContent = 'Resets next shot';
+        } else {
+          pState.textContent = 'READY';
+          pState.className = 'text-xs sm:text-sm font-bold text-sky-300';
+          pSub.textContent = 'Tap screen mid-flight';
+        }
+      }
+
+      function spawnParticles(x, y, color, count, maxSpeed) {
+        for (let i = 0; i < count; i++) {
+          const ang = Math.random() * Math.PI * 2;
+          const spd = 1 + Math.random() * maxSpeed;
+          particles.push({
+            x, y,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd,
+            r: 2 + Math.random() * 4,
+            color,
+            life: 1,
+            decay: 0.025 + Math.random() * 0.03
+          });
+        }
+      }
+
+      function screenShake(mag, frames) {
+        shakeMag = mag;
+        shakeTime = frames;
+      }
+
+      // ============================================================
+      // 8. SUPERPOWERS
+      // ============================================================
+      function activatePower() {
+        if (gameState !== 'moving' || powerUsed) return;
+        powerUsed = true;
+        const b = getBird();
+        playSound('power');
+
+        const speed = Math.hypot(ball.vx, ball.vy);
+        const dirX = speed > 0.1 ? ball.vx / speed : 1;
+        const dirY = speed > 0.1 ? ball.vy / speed : 0;
+
+        if (b.id === 'robin') {
+          // Cyclops Laser toward the hole
+          beams.push({ x1: ball.x, y1: ball.y, x2: level.cup.x, y2: level.cup.y, color: '#ef4444', life: 22, maxLife: 22 });
+          let destroyed = 0;
+          for (const w of level.walls) {
+            if (!w.broken && segmentRectHit(ball.x, ball.y, level.cup.x, level.cup.y, w)) {
+              w.broken = true;
+              destroyed++;
+              spawnParticles(w.x + w.w / 2, w.y + w.h / 2, '#f87171', 16, 6);
+            }
+          }
+          screenShake(8, 12);
+          showToast(destroyed > 0 ? `⚡ Laser destroyed ${destroyed} wall${destroyed > 1 ? 's' : ''}!` : '⚡ Cyclops Laser fired!');
+        } else if (b.id === 'penguin') {
+          ball.iceFrames = 95;
+          ball.vx *= 1.15;
+          ball.vy *= 1.15;
+          spawnParticles(ball.x, ball.y, '#bae6fd', 18, 4.5);
+          showToast('❄️ Ice Bed active!');
+        } else if (b.id === 'duck') {
+          ball.vx *= 1.25;
+          ball.vy *= 1.25;
+          spawnParticles(ball.x, ball.y, '#38bdf8', 16, 4.5);
+          showToast('🌊 Water Skim boost!');
+        } else if (b.id === 'phoenix') {
+          const blastR = Math.min(vw, vh) * 0.24;
+          rings.push({ x: ball.x, y: ball.y, r: 12, maxR: blastR, color: '#f97316', life: 24, maxLife: 24 });
+          let destroyed = 0;
+          for (const w of level.walls) {
+            if (w.broken) continue;
+            const cx = w.x + w.w / 2, cy = w.y + w.h / 2;
+            if (Math.hypot(cx - ball.x, cy - ball.y) < blastR + Math.max(w.w, w.h) * 0.4) {
+              w.broken = true;
+              destroyed++;
+              spawnParticles(cx, cy, '#fb923c', 18, 7);
+            }
+          }
+          spawnParticles(ball.x, ball.y, '#fde047', 26, 7);
+          screenShake(12, 16);
+          showToast(destroyed > 0 ? `💥 Nova blasted ${destroyed} wall${destroyed > 1 ? 's' : ''}!` : '💥 Radial Nova!');
+        } else if (b.id === 'yellow') {
+          ball.vx = dirX * 19;
+          ball.vy = dirY * 19;
+          spawnParticles(ball.x, ball.y, '#facc15', 20, 6);
+          screenShake(5, 8);
+          showToast('💨 Sonic Dash!');
+        } else if (b.id === 'owl') {
+          ball.vx *= 0.08;
+          ball.vy *= 0.08;
+          rings.push({ x: ball.x, y: ball.y, r: 8, maxR: 55, color: '#a8a29e', life: 16, maxLife: 16 });
+          showToast('🛑 Air Brake!');
+        } else if (b.id === 'magnet') {
+          ball.magnetFrames = 110;
+          rings.push({ x: ball.x, y: ball.y, r: 10, maxR: 70, color: '#818cf8', life: 18, maxLife: 18 });
+          showToast('🧲 Magnet Pull active!');
+        } else if (b.id === 'ghost') {
+          const dist = 110;
+          const oldX = ball.x, oldY = ball.y;
+          const f = level.field;
+          ball.x = Math.max(f.x + ball.r, Math.min(f.x + f.w - ball.r, ball.x + dirX * dist));
+          ball.y = Math.max(f.y + ball.r, Math.min(f.y + f.h - ball.r, ball.y + dirY * dist));
+          ball.phaseFlash = 20;
+          beams.push({ x1: oldX, y1: oldY, x2: ball.x, y2: ball.y, color: '#c084fc', life: 18, maxLife: 18 });
+          spawnParticles(ball.x, ball.y, '#e879f9', 16, 4.5);
+          showToast('✨ Phase Blink!');
+        } else if (b.id === 'goose') {
+          const r = Math.min(vw, vh) * 0.2;
+          rings.push({ x: ball.x, y: ball.y, r: 10, maxR: r, color: '#e2e8f0', life: 20, maxLife: 20 });
+          let destroyed = 0;
+          for (const w of level.walls) {
+            if (!w.broken && Math.hypot(w.x + w.w / 2 - ball.x, w.y + w.h / 2 - ball.y) < r) {
+              w.broken = true;
+              destroyed++;
+              spawnParticles(w.x + w.w / 2, w.y + w.h / 2, '#f8fafc', 12, 5);
+            }
+          }
+          ball.vx *= 1.35;
+          ball.vy *= 1.35;
+          screenShake(7, 10);
+          showToast(destroyed > 0 ? `📣 HONK! Cleared ${destroyed}!` : '📣 HONK!');
+        }
+
+        updateHUD();
+      }
+
+      // ============================================================
+      // 9. INPUT HANDLING (TAP ANYWHERE IN FLIGHT FOR POWER)
+      // ============================================================
+      function getPtr(e) {
+        const rect = canvas.getBoundingClientRect();
+        return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+      }
+
+      canvas.addEventListener('pointerdown', (e) => {
+        if (gameState === 'moving') {
+          if (!powerUsed) {
+            e.preventDefault();
+            activatePower();
+          }
+          return;
+        }
+        if (gameState !== 'aiming') return;
+        const p = getPtr(e);
+        drag.active = true;
+        drag.pointerId = e.pointerId;
+        drag.startX = p.x;
+        drag.startY = p.y;
+        drag.curX = p.x;
+        drag.curY = p.y;
+        try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+      });
+
+      canvas.addEventListener('pointermove', (e) => {
+        if (!drag.active || e.pointerId !== drag.pointerId) return;
+        const p = getPtr(e);
+        drag.curX = p.x;
+        drag.curY = p.y;
+      });
+
+      function endDrag(e) {
+        if (!drag.active || (e.pointerId !== undefined && e.pointerId !== drag.pointerId)) return;
+        drag.active = false;
+        const dx = drag.startX - drag.curX;
+        const dy = drag.startY - drag.curY;
+        const pull = Math.hypot(dx, dy);
+        if (pull > 14) {
+          const maxPull = Math.min(180, Math.min(vw, vh) * 0.36);
+          const power = Math.min(pull, maxPull) / maxPull;
+          const speed = power * 19;
+          ball.lastSafeX = ball.x;
+          ball.lastSafeY = ball.y;
+          ball.vx = (dx / pull) * speed;
+          ball.vy = (dy / pull) * speed;
+          strokes++;
+          powerUsed = false;
+          gameState = 'moving';
+          playSound('putt');
+          spawnParticles(ball.x, ball.y, '#ffffff', 8, 3);
+          updateHUD();
+        }
+      }
+      canvas.addEventListener('pointerup', endDrag);
+      canvas.addEventListener('pointercancel', endDrag);
+
+      window.addEventListener('keydown', (e) => {
+        if (e.code === 'Space') {
+          e.preventDefault();
+          activatePower();
+        } else if (e.code === 'KeyR') {
+          loadHole(currentHole);
+          showToast('Hole restarted');
+        }
+      });
+
+      // ============================================================
+      // 10. PHYSICS UPDATE
+      // ============================================================
+      function update() {
+        animTime++;
+        if (shakeTime > 0) shakeTime--;
+        if (ball.phaseFlash > 0) ball.phaseFlash--;
+
+        for (let i = beams.length - 1; i >= 0; i--) {
+          beams[i].life--;
+          if (beams[i].life <= 0) beams.splice(i, 1);
+        }
+        for (let i = rings.length - 1; i >= 0; i--) {
+          const r = rings[i];
+          r.r += (r.maxR - r.r) * 0.22;
+          r.life--;
+          if (r.life <= 0) rings.splice(i, 1);
+        }
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i];
+          p.x += p.vx; p.y += p.vy;
+          p.vx *= 0.94; p.vy *= 0.94;
+          p.life -= p.decay;
+          if (p.life <= 0) particles.splice(i, 1);
+        }
+        for (let i = waterWakes.length - 1; i >= 0; i--) {
+          const wk = waterWakes[i];
+          wk.r += 1.1;
+          wk.life -= 0.032;
+          if (wk.life <= 0) waterWakes.splice(i, 1);
+        }
+
+        if (!level || gameState !== 'moving') return;
+
+        // Penguin ice trail
+        if (ball.iceFrames > 0) {
+          ball.iceFrames--;
+          iceTrail.push({ x: ball.x, y: ball.y, r: ball.r + 12 });
+          if (iceTrail.length > 90) iceTrail.shift();
+          if (animTime % 3 === 0) spawnParticles(ball.x, ball.y, '#bae6fd', 1, 1.5);
+        }
+
+        // Magnet pull
+        if (ball.magnetFrames > 0) {
+          ball.magnetFrames--;
+          const dx = level.cup.x - ball.x;
+          const dy = level.cup.y - ball.y;
+          const d = Math.hypot(dx, dy) || 1;
+          ball.vx += (dx / d) * 0.24;
+          ball.vy += (dy / d) * 0.24;
+        }
+
+        ball.x += ball.vx;
+        ball.y += ball.vy;
+
+        // Surface checks
+        const onIce = ball.iceFrames > 0 || iceTrail.some(pt => Math.hypot(ball.x - pt.x, ball.y - pt.y) < pt.r);
+        let inSand = false;
+        let inWater = false;
+        for (const s of level.sands) if (rectContains(s, ball.x, ball.y)) inSand = true;
+        for (const w of level.waters) if (rectContains(w, ball.x, ball.y)) inWater = true;
+
+        const isDuck = getBird().id === 'duck';
+        if (inWater && !onIce && !isDuck) {
+          playSound('splash');
+          spawnParticles(ball.x, ball.y, level.theme.waterLight, 24, 5.5);
+          waterWakes.push({ x: ball.x, y: ball.y, r: 8, life: 1, vx: 0, vy: 0, splash: true });
+          strokes++;
+          ball.x = ball.lastSafeX;
+          ball.y = ball.lastSafeY;
+          ball.vx = 0; ball.vy = 0;
+          ball.iceFrames = 0;
+          ball.magnetFrames = 0;
+          gameState = 'aiming';
+          showToast('💧 Splash! +1 stroke penalty');
+          updateHUD();
+          return;
+        }
+
+        if (inWater && isDuck && Math.hypot(ball.vx, ball.vy) > 1.2 && animTime % 4 === 0) {
+          waterWakes.push({ x: ball.x, y: ball.y, r: 7, life: 0.95, vx: ball.vx, vy: ball.vy, splash: false });
+        }
+        if (inSand && !onIce && Math.hypot(ball.vx, ball.vy) > 1.2 && animTime % 3 === 0) {
+          spawnParticles(ball.x, ball.y, level.theme.sand, 2, 1.8);
+        }
+
+        let friction = 0.975;
+        if (onIce) friction = 0.99;
+        else if (inSand) friction = 0.91;
+        ball.vx *= friction;
+        ball.vy *= friction;
+
+        // Outer bounds
+        const f = level.field;
+        if (ball.x - ball.r < f.x) { ball.x = f.x + ball.r; ball.vx = Math.abs(ball.vx) * 0.78; playSound('bounce'); }
+        if (ball.x + ball.r > f.x + f.w) { ball.x = f.x + f.w - ball.r; ball.vx = -Math.abs(ball.vx) * 0.78; playSound('bounce'); }
+        if (ball.y - ball.r < f.y) { ball.y = f.y + ball.r; ball.vy = Math.abs(ball.vy) * 0.78; playSound('bounce'); }
+        if (ball.y + ball.r > f.y + f.h) { ball.y = f.y + f.h - ball.r; ball.vy = -Math.abs(ball.vy) * 0.78; playSound('bounce'); }
+
+        // Internal walls
+        for (const w of level.walls) {
+          if (w.broken) continue;
+          if (rectCircleCollide(w, ball.x, ball.y, ball.r)) {
+            const left = (ball.x + ball.r) - w.x;
+            const right = (w.x + w.w) - (ball.x - ball.r);
+            const top = (ball.y + ball.r) - w.y;
+            const bottom = (w.y + w.h) - (ball.y - ball.r);
+            const min = Math.min(left, right, top, bottom);
+            if (min === left) { ball.x = w.x - ball.r; ball.vx = -Math.abs(ball.vx) * 0.78; }
+            else if (min === right) { ball.x = w.x + w.w + ball.r; ball.vx = Math.abs(ball.vx) * 0.78; }
+            else if (min === top) { ball.y = w.y - ball.r; ball.vy = -Math.abs(ball.vy) * 0.78; }
+            else { ball.y = w.y + w.h + ball.r; ball.vy = Math.abs(ball.vy) * 0.78; }
+            playSound('bounce');
+          }
+        }
+
+        // Cup check
+        const distCup = Math.hypot(ball.x - level.cup.x, ball.y - level.cup.y);
+        const speed = Math.hypot(ball.vx, ball.vy);
+        if (distCup < level.cup.r + ball.r * 0.35 && speed < 14) {
+          completeHole();
+          return;
+        }
+
+        if (speed < 0.22) {
+          ball.vx = 0; ball.vy = 0;
+          ball.magnetFrames = 0;
+          gameState = 'aiming';
+          updateHUD();
+        }
+      }
+
+      function completeHole() {
+        gameState = 'complete';
+        ball.x = level.cup.x;
+        ball.y = level.cup.y;
+        ball.vx = 0; ball.vy = 0;
+        playSound('sink');
+        const colors = ['#fbbf24', '#34d399', '#38bdf8', '#f472b6', '#ef4444'];
+        for (let i = 0; i < 36; i++) {
+          spawnParticles(level.cup.x, level.cup.y, colors[i % colors.length], 1, 7.5);
+        }
+        const prev = saveData.scores[currentHole];
+        if (!prev || strokes < prev) saveData.scores[currentHole] = strokes;
+        persist();
+        updateHUD();
+
+        const diff = strokes - level.par;
+        let title = 'Nice!';
+        if (strokes === 1) title = 'Hole in One! 🎉';
+        else if (diff <= -2) title = 'Eagle!';
+        else if (diff === -1) title = 'Birdie!';
+        else if (diff === 0) title = 'Par!';
+        else if (diff === 1) title = 'Bogey';
+        else title = `+${diff}`;
+
+        document.getElementById('complete-title').textContent = title;
+        document.getElementById('complete-sub').textContent = `Hole ${currentHole} completed in ${strokes} stroke${strokes === 1 ? '' : 's'} (Par ${level.par})`;
+        document.getElementById('modal-complete').classList.remove('hidden');
+        document.getElementById('modal-complete').classList.add('flex');
+      }
+
+      // ============================================================
+      // 11. RENDERING
+      // ============================================================
+      function draw() {
+        if (!level) return;
+        const t = level.theme;
+        const f = level.field;
+
+        ctx.save();
+        if (shakeTime > 0) {
+          const mag = shakeMag * (shakeTime / 18);
+          ctx.translate((Math.random() - 0.5) * mag * 2, (Math.random() - 0.5) * mag * 2);
+        }
+
+        // Background
+        ctx.fillStyle = t.bg;
+        ctx.fillRect(0, 0, vw, vh);
+
+        // Fairway
+        ctx.save();
+        drawRoundedRect(ctx, f.x, f.y, f.w, f.h, 24);
+        ctx.fillStyle = t.fairway;
+        ctx.fill();
+        ctx.lineWidth = 8;
+        ctx.strokeStyle = t.rough;
+        ctx.stroke();
+        ctx.clip();
+
+        // Stripes
+        const stripe = 44;
+        ctx.fillStyle = t.stripe;
+        ctx.globalAlpha = 0.28;
+        for (let x = f.x; x < f.x + f.w; x += stripe * 2) {
+          ctx.fillRect(x, f.y, stripe, f.h);
+        }
+        ctx.globalAlpha = 1;
+
+        // Organic Sand Bunkers
+        const sandPattern = getSandPattern(t.name, t.sand, t.sandEdge);
+        for (const s of level.sands) {
+          const pts = s.blob.pts;
+          ctx.save();
+          ctx.translate(3, 4);
+          traceSmoothClosedPath(ctx, pts);
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+          ctx.fill();
+          ctx.restore();
+
+          ctx.save();
+          traceSmoothClosedPath(ctx, pts);
+          ctx.fillStyle = sandPattern || t.sand;
+          ctx.fill();
+          ctx.clip();
+
+          const sg = ctx.createRadialGradient(
+            s.blob.cx + s.w * 0.08, s.blob.cy + s.h * 0.08, s.w * 0.05,
+            s.blob.cx, s.blob.cy, Math.max(s.w, s.h) * 0.62
+          );
+          sg.addColorStop(0, 'rgba(255, 252, 224, 0.36)');
+          sg.addColorStop(0.65, 'rgba(234, 179, 8, 0.08)');
+          sg.addColorStop(1, 'rgba(120, 68, 12, 0.32)');
+          ctx.fillStyle = sg;
+          ctx.fillRect(s.x - 20, s.y - 20, s.w + 40, s.h + 40);
+
+          ctx.save();
+          ctx.translate(5, 6);
+          traceSmoothClosedPath(ctx, pts);
+          ctx.lineWidth = 10;
+          ctx.strokeStyle = 'rgba(92, 52, 12, 0.34)';
+          ctx.stroke();
+          ctx.restore();
+          ctx.restore();
+
+          traceSmoothClosedPath(ctx, pts);
+          ctx.lineWidth = 3;
+          ctx.strokeStyle = t.sandEdge;
+          ctx.stroke();
+        }
+
+        // Organic Water Hazards
+        for (const w of level.waters) {
+          const pts = w.blob.pts;
+          ctx.save();
+          traceSmoothClosedPath(ctx, pts);
+          ctx.lineWidth = 10;
+          ctx.strokeStyle = 'rgba(15, 23, 42, 0.32)';
+          ctx.stroke();
+          ctx.lineWidth = 5;
+          ctx.strokeStyle = 'rgba(120, 88, 56, 0.45)';
+          ctx.stroke();
+          ctx.restore();
+
+          for (const peb of w.pebbles) {
+            ctx.fillStyle = peb.shade;
+            ctx.beginPath();
+            ctx.arc(peb.x, peb.y, peb.r, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          ctx.save();
+          traceSmoothClosedPath(ctx, pts);
+          const wg = ctx.createRadialGradient(
+            w.blob.cx - w.w * 0.1, w.blob.cy - w.h * 0.1, w.w * 0.05,
+            w.blob.cx, w.blob.cy, Math.max(w.w, w.h) * 0.65
+          );
+          wg.addColorStop(0, t.water);
+          wg.addColorStop(0.55, t.waterLight);
+          wg.addColorStop(1, t.water);
+          ctx.fillStyle = wg;
+          ctx.fill();
+          ctx.clip();
+
+          // Caustic shimmer ribbons
+          const drift = (animTime * 0.7) % 64;
+          ctx.save();
+          ctx.globalAlpha = 0.2;
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 6;
+          for (let rx = w.x - 80 + drift; rx < w.x + w.w + 80; rx += 32) {
+            ctx.beginPath();
+            ctx.moveTo(rx, w.y - 20);
+            ctx.bezierCurveTo(
+              rx + 18, w.y + w.h * 0.35 + Math.sin(animTime * 0.04 + rx) * 8,
+              rx - 14, w.y + w.h * 0.65 + Math.cos(animTime * 0.04 + rx) * 8,
+              rx + 16, w.y + w.h + 20
+            );
+            ctx.stroke();
+          }
+          ctx.restore();
+
+          // Expanding concentric ripple
+          const ripPhase = (animTime * 0.012) % 1;
+          ctx.strokeStyle = `rgba(255, 255, 255, ${(1 - ripPhase) * 0.34})`;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.ellipse(w.blob.cx, w.blob.cy, w.w * 0.1 + ripPhase * w.w * 0.38, w.h * 0.08 + ripPhase * w.h * 0.35, 0, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.save();
+          ctx.translate(4, 5);
+          traceSmoothClosedPath(ctx, pts);
+          ctx.lineWidth = 9;
+          ctx.strokeStyle = 'rgba(2, 24, 54, 0.36)';
+          ctx.stroke();
+          ctx.restore();
+
+          const foamPulse = 0.32 + Math.sin(animTime * 0.06) * 0.14;
+          traceSmoothClosedPath(ctx, pts);
+          ctx.lineWidth = 4;
+          ctx.strokeStyle = `rgba(255, 255, 255, ${foamPulse})`;
+          ctx.stroke();
+
+          for (const g of w.glints) {
+            const alpha = Math.max(0, Math.sin(animTime * g.speed + g.phase));
+            if (alpha > 0.2) {
+              ctx.fillStyle = `rgba(255, 255, 255, ${alpha * 0.85})`;
+              ctx.beginPath();
+              ctx.arc(g.x, g.y, 1.5 + alpha * 1.8, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+          ctx.restore();
+
+          traceSmoothClosedPath(ctx, pts);
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = t.waterLight;
+          ctx.stroke();
+        }
+
+        // Duck wakes & splashes
+        for (const wk of waterWakes) {
+          ctx.save();
+          ctx.globalAlpha = wk.life * 0.75;
+          ctx.strokeStyle = '#e0f2fe';
+          ctx.lineWidth = wk.splash ? 3 : 2;
+          ctx.beginPath();
+          ctx.arc(wk.x, wk.y, wk.r, 0, Math.PI * 2);
+          ctx.stroke();
+          if (!wk.splash) {
+            const ang = Math.atan2(wk.vy, wk.vx);
+            ctx.beginPath();
+            ctx.moveTo(wk.x, wk.y);
+            ctx.lineTo(wk.x - Math.cos(ang - 0.55) * wk.r * 1.4, wk.y - Math.sin(ang - 0.55) * wk.r * 1.4);
+            ctx.moveTo(wk.x, wk.y);
+            ctx.lineTo(wk.x - Math.cos(ang + 0.55) * wk.r * 1.4, wk.y - Math.sin(ang + 0.55) * wk.r * 1.4);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        // Penguin ice bed trail
+        for (const pt of iceTrail) {
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(186, 230, 253, 0.78)';
+          ctx.fill();
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = 'rgba(255,255,255,0.75)';
+          ctx.stroke();
+          ctx.fillStyle = 'rgba(255,255,255,0.5)';
+          ctx.beginPath();
+          ctx.arc(pt.x - pt.r * 0.25, pt.y - pt.r * 0.25, pt.r * 0.22, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Tee marker
+        ctx.fillStyle = 'rgba(255,255,255,0.22)';
+        ctx.beginPath();
+        ctx.arc(level.tee.x, level.tee.y, 14, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Walls
+        for (const w of level.walls) {
+          if (w.broken) continue;
+          ctx.fillStyle = 'rgba(0,0,0,0.28)';
+          drawRoundedRect(ctx, w.x + 4, w.y + 5, w.w, w.h, 6);
+          ctx.fill();
+          ctx.fillStyle = t.wall;
+          drawRoundedRect(ctx, w.x, w.y, w.w, w.h, 6);
+          ctx.fill();
+          ctx.fillStyle = t.wallTop;
+          drawRoundedRect(ctx, w.x + 2, w.y + 2, w.w - 4, Math.max(4, w.h * 0.4), 4);
+          ctx.fill();
+        }
+
+        // Cup & Flag
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath();
+        ctx.arc(level.cup.x, level.cup.y, level.cup.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+        ctx.stroke();
+
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(level.cup.x, level.cup.y);
+        ctx.lineTo(level.cup.x, level.cup.y - 44);
+        ctx.stroke();
+        ctx.fillStyle = '#ef4444';
+        ctx.beginPath();
+        ctx.moveTo(level.cup.x, level.cup.y - 44);
+        ctx.lineTo(level.cup.x + 22, level.cup.y - 35);
+        ctx.lineTo(level.cup.x, level.cup.y - 26);
+        ctx.closePath();
+        ctx.fill();
+
+        // Aiming preview
+        if (drag.active && gameState === 'aiming') {
+          const dx = drag.startX - drag.curX;
+          const dy = drag.startY - drag.curY;
+          const pull = Math.hypot(dx, dy);
+          if (pull > 14) {
+            const maxPull = Math.min(180, Math.min(vw, vh) * 0.36);
+            const power = Math.min(pull, maxPull) / maxPull;
+            const speed = power * 19;
+            const ux = dx / pull, uy = dy / pull;
+
+            // Pull line
+            ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+            ctx.lineWidth = 3;
+            ctx.setLineDash([6, 6]);
+            ctx.beginPath();
+            ctx.moveTo(ball.x, ball.y);
+            ctx.lineTo(ball.x - ux * Math.min(pull, maxPull) * 0.55, ball.y - uy * Math.min(pull, maxPull) * 0.55);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // Forward trajectory dots
+            let px = ball.x, py = ball.y;
+            let vx = ux * speed, vy = uy * speed;
+            for (let i = 1; i <= 12; i++) {
+              px += vx * 1.4;
+              py += vy * 1.4;
+              vx *= 0.94; vy *= 0.94;
+              ctx.fillStyle = `rgba(255,255,255,${Math.max(0.15, 0.9 - i * 0.065)})`;
+              ctx.beginPath();
+              ctx.arc(px, py, Math.max(2, 5.5 - i * 0.3), 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+        }
+
+        // Beams & Rings
+        for (const b of beams) {
+          ctx.save();
+          ctx.globalAlpha = b.life / b.maxLife;
+          ctx.strokeStyle = b.color;
+          ctx.lineWidth = 10 * (b.life / b.maxLife) + 2;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(b.x1, b.y1);
+          ctx.lineTo(b.x2, b.y2);
+          ctx.stroke();
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 3;
+          ctx.stroke();
+          ctx.restore();
+        }
+        for (const r of rings) {
+          ctx.save();
+          ctx.globalAlpha = r.life / r.maxLife;
+          ctx.strokeStyle = r.color;
+          ctx.lineWidth = 5;
+          ctx.beginPath();
+          ctx.arc(r.x, r.y, r.r, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Particles
+        for (const p of particles) {
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, p.life);
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // Bird Ball
+        const bird = getBird();
+        ctx.save();
+        ctx.translate(ball.x, ball.y);
+        if (ball.phaseFlash > 0) ctx.globalAlpha = 0.5 + 0.5 * Math.sin(animTime * 0.8);
+        ctx.fillStyle = 'rgba(0,0,0,0.28)';
+        ctx.beginPath();
+        ctx.arc(2, 4, ball.r, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = bird.color;
+        ctx.beginPath();
+        ctx.arc(0, 0, ball.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = 'rgba(255,255,255,0.65)';
+        ctx.stroke();
+
+        ctx.fillStyle = bird.belly;
+        ctx.beginPath();
+        ctx.arc(0, 3, ball.r * 0.55, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#fff';
+        ctx.beginPath();
+        ctx.arc(4, -3, 3.6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath();
+        ctx.arc(5, -3, 1.8, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#facc15';
+        ctx.beginPath();
+        ctx.moveTo(9, -2);
+        ctx.lineTo(16, 1);
+        ctx.lineTo(9, 4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+
+        ctx.restore(); // end fairway clip
+        ctx.restore(); // end shake
+      }
+
+      // ============================================================
+      // 12. MODALS: BIRD FLOCK & SCORECARD
+      // ============================================================
+      function openFlock() {
+        const grid = document.getElementById('flock-grid');
+        grid.innerHTML = '';
+        BIRDS.forEach(b => {
+          const active = saveData.selectedBird === b.id;
+          const card = document.createElement('button');
+          card.className = `btn-pop rounded-2xl border p-3 text-left transition ${
+            active ? 'border-amber-300 bg-amber-400/20' : 'border-white/15 bg-white/10 hover:bg-white/15'
+          }`;
+          card.innerHTML = `
+            <div class="flex items-center justify-between">
+              <span class="text-2xl">${b.emoji}</span>
+              <span class="rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                active ? 'bg-amber-400 text-slate-950' : 'bg-emerald-500/25 text-emerald-300'
+              }">${active ? 'ACTIVE' : 'READY'}</span>
+            </div>
+            <div class="mt-1.5 text-sm font-bold text-white">${b.name}</div>
+            <div class="text-xs font-bold text-amber-300">${b.icon} ${b.power}</div>
+            <div class="mt-1 text-[11px] leading-snug text-slate-300">${b.desc}</div>
+          `;
+          card.addEventListener('click', () => {
+            saveData.selectedBird = b.id;
+            persist();
+            updateHUD();
+            openFlock();
+            showToast(`${b.emoji} ${b.name} selected!`);
+          });
+          grid.appendChild(card);
+        });
+        const m = document.getElementById('modal-flock');
+        m.classList.remove('hidden');
+        m.classList.add('flex');
+      }
+
+      function openScorecard() {
+        const done = Object.keys(saveData.scores).length;
+        const total = Object.values(saveData.scores).reduce((a, b) => a + b, 0);
+        document.getElementById('scorecard-summary').textContent = `Completed: ${done} / 100 • Total Best Strokes: ${total}`;
+        const grid = document.getElementById('scorecard-grid');
+        grid.innerHTML = '';
+        for (let i = 1; i <= 100; i++) {
+          const s = saveData.scores[i];
+          const cur = i === currentHole;
+          const cell = document.createElement('button');
+          cell.className = `btn-pop flex flex-col items-center justify-center rounded-xl border py-2 text-xs font-bold ${
+            cur ? 'border-amber-300 bg-amber-400/25 text-amber-200'
+                : s != null ? 'border-emerald-400/40 bg-emerald-500/20 text-emerald-200'
+                            : 'border-white/10 bg-white/5 text-slate-300'
+          }`;
+          cell.innerHTML = `<span>${i}</span><span class="text-[10px] opacity-80">${s != null ? s : '-'}</span>`;
+          cell.addEventListener('click', () => {
+            loadHole(i);
+            const m = document.getElementById('modal-scorecard');
+            m.classList.add('hidden');
+            m.classList.remove('flex');
+          });
+          grid.appendChild(cell);
+        }
+        const m = document.getElementById('modal-scorecard');
+        m.classList.remove('hidden');
+        m.classList.add('flex');
+      }
+
+      // Wire UI Events
+      document.getElementById('btn-start-play').addEventListener('click', () => {
+        document.getElementById('modal-start').classList.add('hidden');
+        gameState = 'aiming';
+        loadHole(currentHole);
+      });
+      document.getElementById('btn-power').addEventListener('click', activatePower);
+      document.getElementById('btn-restart').addEventListener('click', () => loadHole(currentHole));
+      document.getElementById('btn-mute').addEventListener('click', (e) => {
+        muted = !muted;
+        e.currentTarget.textContent = muted ? '🔇' : '🔊';
+      });
+      document.getElementById('btn-flock').addEventListener('click', openFlock);
+      document.getElementById('btn-close-flock').addEventListener('click', () => {
+        const m = document.getElementById('modal-flock');
+        m.classList.add('hidden');
+        m.classList.remove('flex');
+      });
+      document.getElementById('btn-scorecard').addEventListener('click', openScorecard);
+      document.getElementById('btn-close-scorecard').addEventListener('click', () => {
+        const m = document.getElementById('modal-scorecard');
+        m.classList.add('hidden');
+        m.classList.remove('flex');
+      });
+      document.getElementById('btn-prev-hole').addEventListener('click', () => { loadHole(currentHole - 1); openScorecard(); });
+      document.getElementById('btn-next-hole').addEventListener('click', () => { loadHole(currentHole + 1); openScorecard(); });
+      document.getElementById('btn-reset-save').addEventListener('click', () => {
+        saveData.scores = {};
+        persist();
+        updateHUD();
+        openScorecard();
+        showToast('Scores cleared');
+      });
+      document.getElementById('btn-complete-replay').addEventListener('click', () => {
+        const m = document.getElementById('modal-complete');
+        m.classList.add('hidden');
+        m.classList.remove('flex');
+        loadHole(currentHole);
+      });
+      document.getElementById('btn-complete-next').addEventListener('click', () => {
+        const m = document.getElementById('modal-complete');
+        m.classList.add('hidden');
+        m.classList.remove('flex');
+        loadHole(currentHole < 100 ? currentHole + 1 : 1);
+      });
+
+      // ============================================================
+      // 13. MAIN LOOP & BOOT
+      // ============================================================
+      function loop() {
+        update();
+        draw();
+        requestAnimationFrame(loop);
+      }
+
+      function init() {
+        resize();
+        loadHole(1);
+        gameState = 'start';
+        updateHUD();
+        loop();
+      }
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', init);
+      } else {
+        init();
+      }
+    })();
+  </script>
+</body>
+</html>
